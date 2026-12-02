@@ -1,0 +1,13 @@
+# Image for running the whole test suite inside the runtime base
+# (same Debian, Node, Chromium and fonts as production).
+# Build: docker build -f Dockerfile.test --build-arg RUNTIME_IMAGE=<image> -t <tag> .
+ARG RUNTIME_IMAGE=mermaid-render-api:latest
+FROM ${RUNTIME_IMAGE}
+USER root
+WORKDIR /src
+COPY package*.json ./
+RUN npm ci --include=dev && rm -rf /tmp/.npm && chown -R node:node /src
+COPY --chown=node:node . .
+USER node
+ENV NODE_ENV=test
+CMD ["node_modules/.bin/vitest", "run"]

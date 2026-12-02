@@ -45,6 +45,9 @@ export const PUPPETEER_CONFIG_PATH =
 export const DEFAULT_PNG_SCALE = 3 as const
 export const MIN_PNG_SCALE = 1 as const
 export const MAX_PNG_SCALE = 4 as const
+/** Upper limit of PNG pixels (width x height). Larger PNGs get a smaller scale. */
+export const DEFAULT_MAX_PNG_PIXELS = 12_000_000
+export const MAX_PNG_PIXELS = toPositiveInt(process.env.MAX_PNG_PIXELS, DEFAULT_MAX_PNG_PIXELS)
 export const MERMAID_CONFIG_PATH =
   process.env.MERMAID_CONFIG_PATH ??
   join(process.cwd(), 'mermaid.config.json')

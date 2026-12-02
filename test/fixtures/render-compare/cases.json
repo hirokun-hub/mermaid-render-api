@@ -1,0 +1,20 @@
+{
+  "_comment": "Samples for scripts/render-compare.ts. kind=compat: must look the same as the baseline (SVG). Every case is also checked as PNG against the new rules (A3/A4). checks: icon = <img> must remain; transparent = default PNG corners must be transparent.",
+  "cases": [
+    { "name": "flowchart-lr", "file": "flowchart-lr.mmd", "checks": ["transparent"] },
+    { "name": "flowchart-td", "file": "flowchart-td.mmd", "checks": [] },
+    { "name": "flowchart-elk", "file": "flowchart-elk.mmd", "checks": [] },
+    { "name": "sequence", "file": "sequence.mmd", "checks": [] },
+    { "name": "class", "file": "class.mmd", "checks": [] },
+    { "name": "state", "file": "state.mmd", "checks": [] },
+    { "name": "er", "file": "er.mmd", "checks": [] },
+    { "name": "mindmap", "file": "mindmap.mmd", "checks": [] },
+    { "name": "gantt", "file": "gantt.mmd", "checks": [] },
+    { "name": "icon", "file": "icon.mmd", "checks": ["icon"] },
+    { "name": "slide", "file": "slide.mmd", "checks": [] },
+    { "name": "regression-overflow", "file": "regression-overflow.mmd", "checks": [] },
+    { "name": "regression-center", "file": "regression-center.mmd", "checks": [] },
+    { "name": "regression-padding", "file": "regression-padding.mmd", "checks": [] },
+    { "name": "wide-flowchart", "file": "wide-flowchart.mmd", "checks": ["transparent"] }
+  ]
+}

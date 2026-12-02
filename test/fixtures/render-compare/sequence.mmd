@@ -1,0 +1,8 @@
+sequenceDiagram
+  participant U as User
+  participant A as API
+  participant R as Renderer
+  U->>A: POST /render
+  A->>R: render(code)
+  R-->>A: SVG
+  A-->>U: 200 image/svg+xml

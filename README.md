@@ -96,8 +96,10 @@ docker compose -f docker-compose.yml -f docker-compose.dev-sysadmin.yml up --bui
 | `code` | string | ✓ | Mermaid source. Up to `MAX_CODE_SIZE` bytes (default 51200). |
 | `format` | `"svg"` \| `"png"` | optional | Output format. Defaults to `svg`. |
 | `timeout_ms` | integer | optional | Render timeout in ms. Server default when omitted. |
-| `scale` | integer | optional | PNG resolution multiplier (`deviceScaleFactor`). Integer in **1..4**, server default **3**. Ignored for `format=svg` (responds 200 with the same SVG, logs `scale_ignored_for_svg` warning in the structured log). Out-of-range / non-integer → `400 invalid_request` (`error_field: "scale"`). |
-| `mermaid_config` | object | optional | Per-request Mermaid configuration override (subject to server-side schema validation). |
+| `scale` | integer | optional | PNG resolution multiplier (`deviceScaleFactor`). Integer in **1..4**, server default **3**. The PNG is the diagram size × `scale` (wide diagrams are not shrunk). If that exceeds `MAX_PNG_PIXELS` (default 12,000,000) a smaller scale is used and the `png_scale_reduced` warning is returned. Ignored for `format=svg` (warning `scale_ignored_for_svg`). Out-of-range / non-integer → `400 invalid_request` (`error_field: "scale"`). |
+| `hide_title` | boolean | optional | Default `false`. Removes the top-level front matter `title` before drawing. Only `title: ...` on its own line (plain, quoted, or `\|` / `>` block) is edited; other forms are kept with the `hide_title_unsupported_format` warning. |
+| `background_color` | string | optional | `"transparent"` (default) or `#RRGGBB`. Anything else → `400` (`error_field: "background_color"`). |
+| `mermaid_config` | object | optional | Per-request Mermaid configuration override (subject to server-side schema validation). Accepts `layout` (`"dagre"` / `"elk"`) and typed `elk` options. When the same setting is also in the diagram (front matter / `%%{init}%%`), the diagram wins. |
 | `post_process` | object | optional | SVG post-processing options (e.g. `strip_max_width`, `rewrite_ids`). |
 
 ### Examples
@@ -128,7 +130,21 @@ curl -X POST http://localhost:3100/render \
   > out_small.png
 ```
 
+### Response headers and warnings
+
+Successful responses carry:
+
+- `X-Diagram-Width` / `X-Diagram-Height`: diagram size in CSS px (SVG `viewBox`), SVG and PNG
+- `X-Image-Width` / `X-Image-Height` / `X-Image-Scale`: PNG pixels and the scale actually used (PNG only)
+- `X-Render-Warnings`: ASCII-only JSON array of `{code, field, message, hint, value?}` (`[]` when none; at most 10 entries / 4096 bytes)
+
+### `GET /capabilities`
+
+Returns JSON describing what can be requested: fields with defaults and accepted values, where settings can be written and which wins, response headers, limits (including `max_png_pixels`), installed fonts, warnings, recipes (equal box sizes, icons, ELK) and limitations. Written for AI clients; values come from the same definitions the validator uses.
+
 ### Error responses
+
+A request body larger than the limit returns a JSON `413` (`error_type: "payload_too_large"`, `error_constraint: "max_body_bytes"`) with the byte limit and how to reduce the request.
 
 `400 invalid_request` is returned for invalid `code` / `format` / `timeout_ms` / `scale` / `mermaid_config` etc. The JSON body includes `error_type`, `error_field`, and `error_constraint`.
 
@@ -153,7 +169,8 @@ Configurable through `.env` (loaded by Docker at startup).
 - `BROWSER_POOL_SIZE`: BrowserContext pool size (default 4)
 - `POOL_QUEUE_MAX`: BrowserPool queue cap (default 20)
 - `MAX_CODE_SIZE`: maximum byte size of `code` (default 51200)
-- `RENDERER_MODE`: `programmatic` or `cli` (default `programmatic`)
+- `RENDERER_MODE`: `programmatic` or `cli` (default `programmatic`). In `cli` mode the drawing stays as before; `mermaid_config.layout` / `elk` and `background_color` are ignored with `option_ignored_in_cli_mode`.
+- `MAX_PNG_PIXELS`: upper limit of PNG pixels (width × height, default 12000000)
 
 > PNG scale and SVG padding are no longer environment variables — PNG `scale` is now a request-time API parameter (`1..4`, default `3`). The previous `PNG_RENDER_SCALE` / `MERMAID_PADDING` variables have been removed.
 
@@ -173,7 +190,7 @@ In plain words: Windows Docker Desktop is "Docker on top of a Linux VM," and tha
 
 ## Fonts
 
-To keep Japanese rendering attractive, the container ships with `fonts-noto-cjk` and the Mermaid configuration prefers `Noto Sans CJK JP`.
+To keep Japanese rendering attractive, the container ships with `fonts-noto-cjk` and the Mermaid configuration prefers `Noto Sans CJK JP`. Installed fonts are listed in `GET /capabilities` (`fonts`); asking for another font returns the `font_not_installed` warning.
 
 ## Docker E2E helper
 

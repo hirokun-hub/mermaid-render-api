@@ -96,8 +96,10 @@ docker compose -f docker-compose.yml -f docker-compose.dev-sysadmin.yml up --bui
 | `code` | string | ✓ | Mermaid ソースコード。最大 `MAX_CODE_SIZE` バイト(既定 51200)。 |
 | `format` | `"svg"` \| `"png"` | 任意 | 出力形式。既定 `svg`。 |
 | `timeout_ms` | integer | 任意 | レンダリングタイムアウト(ミリ秒)。未指定時はサーバ既定。 |
-| `scale` | integer | 任意 | PNG の解像度倍率 (`deviceScaleFactor`)。**1〜4** の整数、サーバ既定値 **3**。`format=svg` と同時送信した場合は無視され、200 OK で `scale` 未指定時と同一の SVG が返る(構造化ログに `scale_ignored_for_svg` 警告を記録)。範囲外 / 非整数 → `400 invalid_request` (`error_field: "scale"`)。 |
-| `mermaid_config` | object | 任意 | リクエスト単位の Mermaid 設定 override(サーバ側スキーマで検証)。 |
+| `scale` | integer | 任意 | PNG の解像度倍率 (`deviceScaleFactor`)。**1〜4** の整数、サーバ既定値 **3**。PNG は「図の元の大きさ × `scale`」で返す(幅の広い図も縮めない)。画素数が `MAX_PNG_PIXELS`(既定 1,200万)を超えるときは倍率を下げて描き、警告 `png_scale_reduced` を返す。`format=svg` と同時送信した場合は無視される(警告 `scale_ignored_for_svg`)。範囲外 / 非整数 → `400 invalid_request` (`error_field: "scale"`)。 |
+| `hide_title` | boolean | 任意 | 既定 `false`。フロントマターの一番上の `title` を描く前に取り除く。扱うのは行に分けて書いた `title: ...`(ふつう・引用符・`\|` や `>` の複数行)だけで、それ以外の書き方は変えずに警告 `hide_title_unsupported_format` を返す。 |
+| `background_color` | string | 任意 | `"transparent"`(既定)または `#RRGGBB`。それ以外は `400`(`error_field: "background_color"`)。 |
+| `mermaid_config` | object | 任意 | リクエスト単位の Mermaid 設定 override(サーバ側スキーマで検証)。`layout`(`"dagre"` / `"elk"`)と型の決まった `elk` の項目を受け付ける。同じ設定を図の先頭(フロントマター / `%%{init}%%`)にも書いたときは、図の先頭が効く。 |
 | `post_process` | object | 任意 | SVG 後処理オプション(`strip_max_width`、`rewrite_ids` など)。 |
 
 ### 例
@@ -128,7 +130,21 @@ curl -X POST http://localhost:3100/render \
   > out_small.png
 ```
 
+### レスポンスのヘッダーと警告
+
+成功したときは、次のヘッダーが付きます。
+
+- `X-Diagram-Width` / `X-Diagram-Height`: 図の元の大きさ(CSS px、SVG の `viewBox`)。SVG・PNG
+- `X-Image-Width` / `X-Image-Height` / `X-Image-Scale`: PNG の画素数と、実際に使った倍率(PNG のみ)
+- `X-Render-Warnings`: 警告の JSON 配列 `{code, field, message, hint, value?}`(ASCII のみ。警告が無いときは `[]`。最大 10件・4096 バイト)
+
+### `GET /capabilities`
+
+指定できる項目と既定値・受け付ける値、設定を書ける場所とどちらが効くか、ヘッダーの意味、上限(`max_png_pixels` を含む)、入っているフォント、警告の一覧、箱のそろえ方・アイコンの入れ方・ELK の指定(recipes)、できないこと(limitations)を JSON で返します。AI が読む入口です。値は入力の検査と同じ定義から作っています。
+
 ### エラーレスポンス
+
+本文が上限を超えたときは、JSON の `413`(`error_type: "payload_too_large"`、`error_constraint: "max_body_bytes"`)を返します。上限のバイト数と直し方が `error_message` に入ります。
 
 `code` / `format` / `timeout_ms` / `scale` / `mermaid_config` などが不正な場合は `400 invalid_request` を返します。JSON 本文には `error_type` / `error_field` / `error_constraint` が含まれます。
 
@@ -153,7 +169,8 @@ curl -X POST http://localhost:3100/render \
 - `BROWSER_POOL_SIZE`: BrowserContext プールサイズ(デフォルト 4)
 - `POOL_QUEUE_MAX`: BrowserPool の待ちキュー上限(デフォルト 20)
 - `MAX_CODE_SIZE`: `code` の最大バイト数(デフォルト 51200)
-- `RENDERER_MODE`: `programmatic` または `cli`(デフォルト `programmatic`)
+- `RENDERER_MODE`: `programmatic` または `cli`(デフォルト `programmatic`)。`cli` では描き方は今のままで、`mermaid_config.layout` / `elk` と `background_color` は効かず、警告 `option_ignored_in_cli_mode` を返す
+- `MAX_PNG_PIXELS`: PNG の画素数(幅×高さ)の上限(デフォルト 12000000)
 
 > PNG の解像度倍率と SVG の padding は環境変数ではなくなりました。PNG `scale` はリクエスト単位の API パラメータ(`1..4`、既定 `3`)で指定します。旧 `PNG_RENDER_SCALE` / `MERMAID_PADDING` 環境変数は廃止されました。
 
@@ -173,7 +190,7 @@ Phase 4.5 時点では、production dependency の critical / high advisory を 
 
 ## フォント
 
-日本語表示の美観を優先するため、コンテナには `fonts-noto-cjk` を導入し、Mermaid 設定で `Noto Sans CJK JP` を優先します。
+日本語表示の美観を優先するため、コンテナには `fonts-noto-cjk` を導入し、Mermaid 設定で `Noto Sans CJK JP` を優先します。入っているフォントは `GET /capabilities` の `fonts` で分かります。それ以外のフォントを指定すると、警告 `font_not_installed` を返します。
 
 ## Docker E2E 補助
 

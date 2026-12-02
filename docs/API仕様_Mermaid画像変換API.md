@@ -78,17 +78,60 @@ Mermaidコードを画像に変換します。
   | `{"format":"png","scale":3}` | 標準（既定値と同等） |
   | `{"format":"png","scale":4}` | 高 DPI 用 |
 
+  - PNG は「図の元の大きさ × `scale`」の画素数で返す（幅の広い図も縮めない）。画素数（幅×高さ）が上限 `MAX_PNG_PIXELS`（既定 12,000,000）を超えるときは、倍率を自動で下げて描き、警告 `png_scale_reduced` を返す（失敗にはしない）。倍率は整数で 1 ずつ下げ、1 でも超えるときは 1 未満の倍率（小数第3位まで）を使う
+- `hide_title` (boolean, 任意。既定 `false`)
+  - 図の先頭の設定（フロントマター）の一番上の階層にある `title` を、描く前に取り除く。題名の帯の分だけ図が小さくなる
+  - 扱うのは、行に分けて書いた `title:`・`"title":`・`'title':` で、値が「ふつうの文字列・引用符で囲んだ1行の文字列・`|` や `>` で始まる複数行の文字列」のときだけ。それ以外の書き方（1行の `{ ... }`、名札 `&`・参照 `*`・型 `!` 付きの値、`title` が2つ以上など）では題名を消さず、警告 `hide_title_unsupported_format` を返す
+  - フロントマターに `title` が無いときは、警告 `hide_title_no_effect` を返す
+- `background_color` (string, 任意。既定 `"transparent"`)
+  - `"transparent"` または `#RRGGBB`（16進6桁）。SVG ではルートの `<svg>` の `style` に `background-color` が付き、PNG では背景がその色で塗られる
+  - それ以外の文字列は `400 invalid_request`（`error_field: "background_color"`）
+- `mermaid_config` (object, 任意)
+  - リクエスト単位の Mermaid 設定。`layout`（`"dagre"` または `"elk"`）と `elk`（`mergeEdges`・`nodePlacementStrategy`・`nodePlacementAlignment`・`cycleBreakingStrategy`・`considerModelOrder`・`forceNodeModelOrder`・`keepEntryNodeOnTop`）を受け付ける。`elk` の知らない項目は警告 `unknown_key` を出して捨てる
+  - 同じ設定を図の先頭（フロントマター / `%%{init}%%`）にも書いたときは、図の先頭の値が効く。ただし色の `themeVariables` は、図の先頭に `theme` も書いたときだけ効く（実測）
+- `post_process` (object, 任意。SVG のみ)
+  - `rewrite_ids`・`strip_max_width`
+
+**CLI 方式（`RENDERER_MODE=cli`）のとき**
+
+- 描き方は今のまま（PNG は 800px の枠で縮む）。`mermaid_config.layout`・`mermaid_config.elk`・`background_color` は効かず、警告 `option_ignored_in_cli_mode` を返す。図の先頭に書いた ELK の設定は効く
+- `hide_title` は描く前の処理なので、どちらの方式でも効く
+
 ### 成功レスポンス
 
 - **ステータス**: `200 OK`
 - **ヘッダー**:
   - `Content-Type: image/svg+xml` または `image/png`
   - `X-Request-Id: <uuid>`
+  - `X-Diagram-Width` / `X-Diagram-Height`: 図の元の大きさ（CSS px、小数第1位まで）。SVG の `viewBox` の幅・高さ。PNG のときも、寸法を測るために描いた SVG の `viewBox` から求める
+  - `X-Image-Width` / `X-Image-Height`（PNG のみ）: 返した PNG の画素数
+  - `X-Image-Scale`（PNG のみ）: 実際に使った倍率（小数第3位まで）。上限で下げたときは、頼んだ値と違う
+  - `X-Render-Warnings`: 警告の JSON 配列（警告が無いときは `[]`）。下の「警告」を参照
 - **ボディ**: 画像バイナリ
+
+### 警告（`X-Render-Warnings`）
+
+- 1件の形: `{"code": "...", "field": "...", "message": "...", "hint": "...", "value": "..."}`（`value` は必要なときだけ。利用者の入力した値は制御文字を除き 64 文字まで）
+- JSON は ASCII だけで書く（日本語などは `\uXXXX`）。最大 10 件・4096 バイトまで。超えたときは後ろから削り、最後に `warnings_truncated`（`value` に省いた件数）を入れる
+- 並び順: `png_scale_reduced` → `option_ignored_in_cli_mode` → `hide_title_unsupported_format` → `hide_title_no_effect` → `font_not_installed` → `locked_setting_override_ignored` → `theme_css_rejected` → `prototype_pollution_attempt` → `svg_only_option_in_png` → `scale_ignored_for_svg` → `unknown_key`
+
+| code | いつ出るか |
+|---|---|
+| `png_scale_reduced` | PNG が画素数の上限を超えるので倍率を下げた（`value` は `"3->2"` のように頼んだ倍率と使った倍率） |
+| `option_ignored_in_cli_mode` | CLI 方式では効かない指定を使った |
+| `hide_title_unsupported_format` | フロントマターが扱えない書き方なので、題名を消さなかった |
+| `hide_title_no_effect` | `hide_title` を指定したが、消す題名が無かった |
+| `font_not_installed` | 入っていないフォントを指定した（`value` はフォント名） |
+| `locked_setting_override_ignored` | 書き換え禁止の設定を指定した |
+| `theme_css_rejected` | 受け付けない `themeCSS` |
+| `prototype_pollution_attempt` | 危険なキー（`__proto__` など） |
+| `svg_only_option_in_png` | SVG 専用の指定を PNG で使った |
+| `scale_ignored_for_svg` | SVG で `scale` を指定した |
+| `unknown_key` | 知らない設定の項目 |
 
 ### エラーレスポンス
 
-- **ステータス**: `400 / 429 / 500 / 504`
+- **ステータス**: `400 / 413 / 429 / 500 / 503 / 504`
 - **ヘッダー**:
   - `Content-Type: application/json`
   - `X-Request-Id: <uuid>`
@@ -117,6 +160,27 @@ Mermaidコードを画像に変換します。
   - 変換失敗（その他）
 - `timeout` (504)
   - タイムアウト
+- `payload_too_large` (413)
+  - リクエスト本文が上限を超えた。`error_constraint: "max_body_bytes"`、`error_message` に上限のバイト数と直し方（アイコンを2倍以下・減色にする、図を分ける）が入る
+
+---
+
+## GET /capabilities
+
+AI が「何をどう指定できるか」を読むための入口です。JSON を返します（認証なし。届く範囲は `/render` と同じ）。
+
+- `request_fields`: 各項目の型・既定値・受け付ける値・効く形式・説明
+- `config_sources`: 設定を書ける2つの場所と、両方に書いたときにどちらが効くか
+- `response_headers`: 成功したときのヘッダーの意味と単位
+- `limits`: 本文のバイト数、`code` のバイト数、図の文字数、線の本数、待ち時間の範囲、倍率の範囲、PNG の画素数の上限（`max_png_pixels`）
+- `defaults`: 何も指定しないときの見た目
+- `fonts`: サーバーに入っているフォントの一覧
+- `warnings`: 警告の一覧（code・意味・直し方）
+- `recipes`: 箱の大きさのそろえ方、アイコンの入れ方と上限、ELK で指定できる項目、スライド用の PNG の頼み方
+- `limitations`: できないこと
+- `versions`: Mermaid などの版
+
+項目・既定値・上限は、入力の検査と同じ定義から作っています。
 
 ---
 
@@ -144,6 +208,7 @@ Mermaidコードを画像に変換します。
 - `code` サイズ上限: 50KB（51200 bytes）
 - 同時実行数上限: 2
 - デフォルトタイムアウト: 8000ms
+- PNG の画素数の上限: 12,000,000（環境変数 `MAX_PNG_PIXELS` で変更可）
 
 ---
 

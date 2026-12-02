@@ -1,0 +1,11 @@
+---
+config:
+  layout: elk
+---
+flowchart LR
+  A["Client"] --> B["API"]
+  B --> C["Validator"]
+  B --> D["Renderer"]
+  D --> E["Browser"]
+  C --> D
+  D --> F["Post process"]

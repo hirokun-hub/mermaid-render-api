@@ -1,0 +1,11 @@
+classDiagram
+  class Order {
+    +String id
+    +Date createdAt
+    +total() Number
+  }
+  class Item {
+    +String name
+    +Number price
+  }
+  Order "1" --> "*" Item : contains
