@@ -63,3 +63,6 @@ mermaid.config.json
 
 # Keep Kiro configuration
 !.kiro/
+
+# Claude Code - personal/local overrides (share settings.json, ignore *.local.json)
+.claude/settings.local.json
