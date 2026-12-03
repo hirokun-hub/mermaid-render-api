@@ -1,0 +1,8 @@
+C4Context
+  title 描画APIのまわり
+  Person(user, "利用者", "図を頼む人")
+  System(api, "描画API", "図を画像にする")
+  System_Ext(ai, "AI", "コードを書く")
+  Rel(user, ai, "頼む")
+  Rel(ai, api, "コードを送る")
+  Rel(api, user, "画像を返す")

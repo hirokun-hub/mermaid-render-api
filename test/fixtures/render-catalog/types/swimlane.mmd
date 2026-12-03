@@ -1,0 +1,10 @@
+swimlane-beta LR
+  subgraph 利用者
+    req[頼む]
+    get[受け取る]
+  end
+  subgraph API
+    check[確かめる]
+    draw[描く]
+  end
+  req --> check --> draw --> get

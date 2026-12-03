@@ -1,0 +1,9 @@
+sequenceDiagram
+  actor 利用者
+  participant API as 描画API
+  participant B as ブラウザ
+  利用者->>API: 図のコードを送る
+  API->>B: 描画を頼む
+  B-->>API: SVG を返す
+  Note right of API: 大きさを測る
+  API-->>利用者: 画像を返す

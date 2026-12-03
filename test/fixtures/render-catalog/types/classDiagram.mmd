@@ -1,0 +1,14 @@
+classDiagram
+  class 図 {
+    +String コード
+    +描く() 画像
+  }
+  class 画像 {
+    +int 幅
+    +int 高さ
+  }
+  class PNG画像
+  class SVG画像
+  図 --> 画像 : 作る
+  画像 <|-- PNG画像
+  画像 <|-- SVG画像

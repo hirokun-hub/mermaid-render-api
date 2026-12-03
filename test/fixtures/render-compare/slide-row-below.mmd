@@ -1,0 +1,30 @@
+---
+title: "S5 つながりのない箱を下に横長で置く"
+config:
+  theme: neutral
+  themeVariables:
+    fontSize: 16px
+  flowchart:
+    wrappingWidth: 460
+    nodeSpacing: 12
+    rankSpacing: 40
+    padding: 6
+    subGraphTitleMargin:
+      top: 0
+      bottom: 14
+---
+flowchart TB
+  subgraph TOP[" "]
+    direction LR
+    S["<div style='line-height:1.4;height:120px;width:240px;display:flex;flex-direction:column;justify-content:center'><span style='font-size:21.33px;font-weight:700'>入力する人</span><br>件数が多い日ほど<br>入力が増える</div>"]
+    B["<div style='line-height:1.4;height:120px;width:200px;display:flex;flex-direction:column;justify-content:center'><span style='font-size:21.33px;font-weight:700'>確かめる人</span><br>数字が合わないと<br>調べ直す</div>"]
+    K["<div style='line-height:1.4;height:120px;width:160px;display:flex;flex-direction:column;justify-content:center'><span style='font-size:21.33px;font-weight:700'>まとめる人</span><br>集計をやり直す</div>"]
+    S -- "<b>入力の<br>ずれがあると</b>" --> B
+    B --> K
+  end
+  M["<div style='line-height:1.4;width:760px'><span style='font-size:21.33px;font-weight:700'>別の担当</span><br>この流れとは別に、2つの画面を見比べている</div>"]
+  TOP ~~~ M
+  classDef box fill:#FFFFFF,stroke:#D5DCE5,stroke-width:2px,color:#13233F
+  class S,B,K,M box
+  linkStyle 0,1 stroke:#0E7C86,stroke-width:3px
+  style TOP fill:#FFFFFF,stroke:#FFFFFF

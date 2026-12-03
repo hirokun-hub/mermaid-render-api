@@ -140,7 +140,7 @@ curl -X POST http://localhost:3100/render \
 
 ### `GET /capabilities`
 
-指定できる項目と既定値・受け付ける値、設定を書ける場所とどちらが効くか、ヘッダーの意味、上限(`max_png_pixels` を含む)、入っているフォント、警告の一覧、箱のそろえ方・アイコンの入れ方・ELK の指定(recipes)、できないこと(limitations)を JSON で返します。AI が読む入口です。値は入力の検査と同じ定義から作っています。
+指定できる項目と既定値・受け付ける値、設定を書ける場所とどちらが効くか、ヘッダーの意味、上限(`max_png_pixels` を含む)、入っているフォント、警告の一覧、箱のそろえ方・アイコンの入れ方・ELK の指定・角の丸みと線の太さの書き方(recipes)、できないこと(limitations)を JSON で返します。`styling` には、見た目を変える5つの方法(`themeVariables`・themeCSS・`classDef`/`style`・ラベルの中の HTML・図ごとの設定)が、図の種類ごとに効くかどうかを載せています。この表は `scripts/styling-support.ts` で測って作り、e2e テストで測り直して確かめます。API が見た目を自分で当てることはありません。AI が読む入口です。値は入力の検査と同じ定義から作っています。
 
 ### エラーレスポンス
 

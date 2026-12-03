@@ -140,7 +140,7 @@ Successful responses carry:
 
 ### `GET /capabilities`
 
-Returns JSON describing what can be requested: fields with defaults and accepted values, where settings can be written and which wins, response headers, limits (including `max_png_pixels`), installed fonts, warnings, recipes (equal box sizes, icons, ELK) and limitations. Written for AI clients; values come from the same definitions the validator uses.
+Returns JSON describing what can be requested: fields with defaults and accepted values, where settings can be written and which wins, response headers, limits (including `max_png_pixels`), installed fonts, warnings, recipes (equal box sizes, icons, ELK, rounded corners and line width) and limitations. `styling` tells, for each diagram type, which ways of changing the look work (`themeVariables`, themeCSS, `classDef` / `style`, HTML in labels, per-diagram config); that table is measured by `scripts/styling-support.ts` and checked again by an e2e test. The API applies no look by itself. Written for AI clients; values come from the same definitions the validator uses.
 
 ### Error responses
 

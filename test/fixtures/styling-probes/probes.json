@@ -1,0 +1,625 @@
+{
+  "_readme": "One probe per diagram type and styling tool. `{HTML:x}` becomes a <span style> with a magenta background. Results are published by GET /capabilities (styling.by_diagram_type) and checked by test/e2e/a9_styling_support.e2e.test.ts.",
+  "_aliases_readme": "Other first-line keywords that draw the same diagram type (from Mermaid's detectors, kept only when the sample is drawn with them). Mermaid reads the ishikawa keywords in any letter case and requirementDiagram in any case after `requirement`; the spellings listed here stand for those. Each is measured with the probes of its type: the same results as the main keyword -> published in styling.aliases; different results -> its own row in styling.by_diagram_type.",
+  "aliases": {
+    "flowchart-v2": ["graph", "flowchart-elk"],
+    "classDiagram": ["classDiagram-v2"],
+    "stateDiagram": ["stateDiagram"],
+    "c4": ["C4Container", "C4Component", "C4Dynamic", "C4Deployment"],
+    "xychart": ["xychart"],
+    "sankey": ["sankey"],
+    "block": ["block"],
+    "packet": ["packet"],
+    "treemap": ["treemap"],
+    "ishikawa": ["ishikawa", "Ishikawa-beta", "Ishikawa"],
+    "requirement": ["requirementdiagram"]
+  },
+  "types": {
+    "flowchart-v2": {
+      "style": {
+        "append": [
+          "style C fill:#FF00FF,stroke:#FF00FF"
+        ],
+        "tried": "style <node> fill:..,stroke:.."
+      },
+      "html": {
+        "find": "C[描画する]",
+        "replace": "C[\"{HTML:描画する}\"]"
+      },
+      "config": {
+        "flowchart": {
+          "nodeSpacing": 150,
+          "rankSpacing": 150
+        }
+      }
+    },
+    "sequence": {
+      "style": {
+        "append": [
+          "style API fill:#FF00FF,stroke:#FF00FF"
+        ],
+        "tried": "style <participant> fill:.."
+      },
+      "html": {
+        "find": "図のコードを送る",
+        "replace": "{HTML:図のコードを送る}"
+      },
+      "config": {
+        "sequence": {
+          "actorMargin": 200
+        }
+      }
+    },
+    "classDiagram": {
+      "style": {
+        "append": [
+          "  class Probe",
+          "  style Probe fill:#FF00FF,stroke:#FF00FF"
+        ],
+        "tried": "style <class> fill:..,stroke:.. (the class name must be ASCII; a non-ASCII name is a parse error)"
+      },
+      "html": {
+        "find": "  class PNG画像\n",
+        "replace": "  class PNG画像[\"{HTML:PNG画像}\"]\n"
+      },
+      "config": {
+        "class": {
+          "padding": 40
+        }
+      }
+    },
+    "stateDiagram": {
+      "style": {
+        "find": "待機 --> 描画中",
+        "replace": "待機:::probe --> 描画中",
+        "append": [
+          "classDef probe fill:#FF00FF,stroke:#FF00FF"
+        ],
+        "tried": "classDef <name> fill:..,stroke:.. + <state>:::<name> (`class <state> <name>` is a parse error for a non-ASCII state name)"
+      },
+      "html": {
+        "append": [
+          "待機 : {HTML:待機}"
+        ]
+      },
+      "config": {
+        "state": {
+          "nodeSpacing": 150,
+          "rankSpacing": 150
+        }
+      }
+    },
+    "er": {
+      "style": {
+        "append": [
+          "style 利用者 fill:#FF00FF,stroke:#FF00FF"
+        ],
+        "tried": "style <entity> fill:..,stroke:.."
+      },
+      "html": {
+        "find": "  利用者 {",
+        "replace": "  利用者[\"{HTML:利用者}\"] {"
+      },
+      "config": {
+        "er": {
+          "nodeSpacing": 150,
+          "rankSpacing": 150
+        }
+      }
+    },
+    "gantt": {
+      "style": {
+        "append": [
+          "style a1 fill:#FF00FF"
+        ],
+        "tried": "style <task> fill:.."
+      },
+      "html": {
+        "find": "設計 :a1",
+        "replace": "{HTML:設計} :a1"
+      },
+      "config": {
+        "gantt": {
+          "barHeight": 60
+        }
+      }
+    },
+    "pie": {
+      "style": {
+        "append": [
+          "style フローチャート fill:#FF00FF"
+        ],
+        "tried": "style <slice> fill:.."
+      },
+      "html": {
+        "find": "\"フローチャート\"",
+        "replace": "\"{HTML:フローチャート}\""
+      },
+      "config": {
+        "pie": {
+          "textPosition": 0.2
+        }
+      }
+    },
+    "journey": {
+      "style": {
+        "append": [
+          "style 朝 fill:#FF00FF"
+        ],
+        "tried": "style <section> fill:.."
+      },
+      "html": {
+        "find": "コードを書く: 5",
+        "replace": "{HTML:コードを書く}: 5"
+      },
+      "config": {
+        "journey": {
+          "width": 300,
+          "taskMargin": 120
+        }
+      }
+    },
+    "gitGraph": {
+      "style": {
+        "append": [
+          "style develop fill:#FF00FF"
+        ],
+        "tried": "style <branch> fill:.."
+      },
+      "html": {
+        "find": "\"初版\"",
+        "replace": "\"{HTML:初版}\""
+      },
+      "config": {
+        "gitGraph": {
+          "showBranches": false,
+          "rotateCommitLabel": false
+        }
+      }
+    },
+    "mindmap": {
+      "style": {
+        "append": [
+          "style root fill:#FF00FF,stroke:#FF00FF"
+        ],
+        "tried": "style <node> fill:.."
+      },
+      "html": {
+        "find": "      コード\n",
+        "replace": "      c1[\"{HTML:コード}\"]\n"
+      },
+      "config": {
+        "mindmap": {
+          "padding": 40,
+          "maxNodeWidth": 60
+        }
+      }
+    },
+    "timeline": {
+      "style": {
+        "append": [
+          "style 2025 fill:#FF00FF"
+        ],
+        "tried": "style <period> fill:.."
+      },
+      "html": {
+        "find": "最初の版",
+        "replace": "{HTML:最初の版}"
+      },
+      "config": {
+        "timeline": {
+          "width": 300,
+          "padding": 60
+        }
+      }
+    },
+    "quadrantChart": {
+      "style": {
+        "find": "寸法ヘッダー: [0.2, 0.8]",
+        "replace": "寸法ヘッダー:::probe: [0.2, 0.8]",
+        "append": [
+          "classDef probe color: #FF00FF"
+        ],
+        "tried": "classDef <name> color: .. + <point>:::<name>"
+      },
+      "html": {
+        "find": "quadrant-1 計画する",
+        "replace": "quadrant-1 {HTML:計画する}"
+      },
+      "config": {
+        "quadrantChart": {
+          "chartWidth": 800,
+          "chartHeight": 800
+        }
+      }
+    },
+    "xychart": {
+      "style": {
+        "append": [
+          "style bar fill:#FF00FF"
+        ],
+        "tried": "style <series> fill:.."
+      },
+      "html": {
+        "find": "\"月ごとの描画回数\"",
+        "replace": "\"{HTML:月ごとの描画回数}\""
+      },
+      "config": {
+        "xyChart": {
+          "width": 1000,
+          "height": 300
+        }
+      }
+    },
+    "sankey": {
+      "style": {
+        "append": [
+          "style PNG fill:#FF00FF"
+        ],
+        "tried": "style <node> fill:.."
+      },
+      "html": {
+        "find": "PNG,Kept scale,45",
+        "replace": "PNG,{HTML:Kept scale},45"
+      },
+      "config": {
+        "sankey": {
+          "width": 900,
+          "showValues": false
+        }
+      }
+    },
+    "requirement": {
+      "style": {
+        "append": [
+          "style no_shrink fill:#FF00FF,stroke:#FF00FF"
+        ],
+        "tried": "style <requirement> fill:..,stroke:.."
+      },
+      "html": {
+        "find": "\"幅の広い図も縮めずに出す\"",
+        "replace": "\"{HTML:幅の広い図も縮めずに出す}\""
+      },
+      "config": {
+        "requirement": {
+          "rect_min_width": 400,
+          "rect_padding": 40,
+          "fontSize": 24
+        }
+      }
+    },
+    "c4": {
+      "style": {
+        "append": [
+          "UpdateElementStyle(api, $bgColor=\"#FF00FF\", $borderColor=\"#FF00FF\")"
+        ],
+        "tried": "UpdateElementStyle(<element>, $bgColor=.., $borderColor=..) (C4's own syntax; it has no classDef / style)"
+      },
+      "html": {
+        "find": "\"図を画像にする\"",
+        "replace": "\"{HTML:図を画像にする}\""
+      },
+      "config": {
+        "c4": {
+          "c4ShapeMargin": 150
+        }
+      }
+    },
+    "block": {
+      "style": {
+        "append": [
+          "style api fill:#FF00FF,stroke:#FF00FF"
+        ],
+        "tried": "style <block> fill:..,stroke:.."
+      },
+      "html": {
+        "find": "ui[\"画面\"]",
+        "replace": "ui[\"{HTML:画面}\"]"
+      },
+      "config": {
+        "block": {
+          "padding": 40
+        }
+      }
+    },
+    "packet": {
+      "style": {
+        "append": [
+          "style 0-15 fill:#FF00FF"
+        ],
+        "tried": "style <field> fill:.."
+      },
+      "html": {
+        "find": "\"送り元の番号\"",
+        "replace": "\"{HTML:送り元の番号}\""
+      },
+      "config": {
+        "packet": {
+          "bitWidth": 50,
+          "rowHeight": 60
+        }
+      }
+    },
+    "kanban": {
+      "style": {
+        "append": [
+          "style t1 fill:#FF00FF"
+        ],
+        "tried": "style <card> fill:.."
+      },
+      "html": {
+        "find": "t1[見本を作る]",
+        "replace": "t1[{HTML:見本を作る}]"
+      },
+      "config": {
+        "kanban": {
+          "sectionWidth": 400
+        }
+      }
+    },
+    "architecture": {
+      "style": {
+        "append": [
+          "style server fill:#FF00FF"
+        ],
+        "tried": "style <service> fill:.."
+      },
+      "html": {
+        "find": "[サーバー]",
+        "replace": "[{HTML:サーバー}]"
+      },
+      "config": {
+        "architecture": {
+          "iconSize": 140
+        }
+      }
+    },
+    "radar": {
+      "style": {
+        "append": [
+          "style old fill:#FF00FF"
+        ],
+        "tried": "style <curve> fill:.."
+      },
+      "html": {
+        "find": "a[\"速さ\"]",
+        "replace": "a[\"{HTML:速さ}\"]"
+      },
+      "config": {
+        "radar": {
+          "width": 900,
+          "height": 900
+        }
+      }
+    },
+    "treemap": {
+      "style": {
+        "find": "\"描く\": 200",
+        "replace": "\"描く\": 200:::probe",
+        "append": [
+          "classDef probe fill:#FF00FF,stroke:#FF00FF;"
+        ],
+        "tried": "classDef <name> fill:..,stroke:..; + \"<leaf>\": <value>:::<name>"
+      },
+      "html": {
+        "find": "\"整える\"",
+        "replace": "\"{HTML:整える}\""
+      },
+      "config": {
+        "treemap": {
+          "padding": 30,
+          "diagramPadding": 60
+        }
+      }
+    },
+    "treeView": {
+      "style": {
+        "append": [
+          "style src fill:#FF00FF"
+        ],
+        "tried": "style <entry> fill:.."
+      },
+      "html": {
+        "find": "package.json",
+        "replace": "{HTML:package.json}"
+      },
+      "config": {
+        "treeView": {
+          "rowIndent": 60,
+          "paddingY": 20
+        }
+      }
+    },
+    "ishikawa": {
+      "style": {
+        "append": [
+          "style 設定 fill:#FF00FF"
+        ],
+        "tried": "style <cause> fill:.."
+      },
+      "html": {
+        "find": "倍率が小さい",
+        "replace": "{HTML:倍率が小さい}"
+      },
+      "config": {
+        "ishikawa": {
+          "diagramPadding": 80
+        }
+      }
+    },
+    "venn": {
+      "style": {
+        "append": [
+          "style A fill:#FF00FF"
+        ],
+        "tried": "style <set> fill:.."
+      },
+      "html": {
+        "find": "A[\"正しい\"]",
+        "replace": "A[\"{HTML:正しい}\"]"
+      },
+      "config": {
+        "venn": {
+          "width": 1000,
+          "height": 300
+        }
+      }
+    },
+    "wardley": {
+      "style": {
+        "append": [
+          "style Image fill:#FF00FF"
+        ],
+        "tried": "style <component> fill:.."
+      },
+      "html": {
+        "find": "title 描画の流れ",
+        "replace": "title {HTML:描画の流れ}"
+      },
+      "config": {
+        "wardley-beta": {
+          "width": 1200,
+          "showGrid": true
+        }
+      }
+    },
+    "cynefin": {
+      "style": {
+        "append": [
+          "style complex fill:#FF00FF"
+        ],
+        "tried": "style <domain> fill:.."
+      },
+      "html": {
+        "find": "\"原因を調べる\"",
+        "replace": "\"{HTML:原因を調べる}\""
+      },
+      "config": {
+        "cynefin": {
+          "width": 1000,
+          "showDomainDescriptions": false
+        }
+      }
+    },
+    "eventmodeling": {
+      "style": {
+        "append": [
+          "style 01 fill:#FF00FF"
+        ],
+        "tried": "style <frame> fill:.."
+      },
+      "html": {
+        "find": "InputScreen",
+        "replace": "{HTML:InputScreen}"
+      },
+      "config": {
+        "eventmodeling": {
+          "padding": 80
+        }
+      }
+    },
+    "swimlane": {
+      "style": {
+        "append": [
+          "style check fill:#FF00FF,stroke:#FF00FF"
+        ],
+        "tried": "style <node> fill:..,stroke:.."
+      },
+      "html": {
+        "find": "check[確かめる]",
+        "replace": "check[\"{HTML:確かめる}\"]"
+      },
+      "config": {
+        "flowchart": {
+          "nodeSpacing": 150,
+          "rankSpacing": 150
+        }
+      }
+    },
+    "railroad": {
+      "style": {
+        "append": [
+          "style scale fill:#FF00FF"
+        ],
+        "tried": "style <rule> fill:.."
+      },
+      "html": {
+        "find": "title 倍率の書き方",
+        "replace": "title {HTML:倍率の書き方}"
+      },
+      "config": {
+        "railroad": {
+          "padding": 60,
+          "arcRadius": 30
+        }
+      }
+    },
+    "railroadEbnf": {
+      "style": {
+        "append": [
+          "style color fill:#FF00FF"
+        ],
+        "tried": "style <rule> fill:.."
+      },
+      "html": {
+        "find": "title 色の書き方",
+        "replace": "title {HTML:色の書き方}"
+      },
+      "config": {
+        "railroad": {
+          "padding": 60,
+          "arcRadius": 30
+        }
+      }
+    },
+    "railroadAbnf": {
+      "style": {
+        "append": [
+          "style name fill:#FF00FF"
+        ],
+        "tried": "style <rule> fill:.."
+      },
+      "html": {
+        "find": "title 名前の書き方",
+        "replace": "title {HTML:名前の書き方}"
+      },
+      "config": {
+        "railroad": {
+          "padding": 60,
+          "arcRadius": 30
+        }
+      }
+    },
+    "railroadPeg": {
+      "style": {
+        "append": [
+          "style Sum fill:#FF00FF"
+        ],
+        "tried": "style <rule> fill:.."
+      },
+      "html": {
+        "find": "title 足し算",
+        "replace": "title {HTML:足し算}"
+      },
+      "config": {
+        "railroad": {
+          "padding": 60,
+          "arcRadius": 30
+        }
+      }
+    },
+    "zenuml": {
+      "style": {
+        "append": [
+          "style API fill:#FF00FF"
+        ],
+        "tried": "style <participant> fill:.."
+      },
+      "html": {
+        "find": "title 描画の順番",
+        "replace": "title {HTML:描画の順番}"
+      },
+      "config": null
+    }
+  }
+}

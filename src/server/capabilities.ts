@@ -18,7 +18,8 @@ import {
   MIN_PNG_SCALE,
   MIN_TIMEOUT_MS,
   SERVER_LOCKED_SETTINGS,
-  SUPPORTED_FORMATS
+  SUPPORTED_FORMATS,
+  THEME_CSS_FORBIDDEN_PATTERNS
 } from '../config.js'
 import { listInstalledFontFamilies } from '../renderer/fontCatalog.js'
 import {
@@ -30,6 +31,7 @@ import {
   MERMAID_CONFIG_KEYS
 } from '../validation/inputValidator.js'
 import { generateRequestId } from '../utils/requestId.js'
+import { describeRoundedCornersRecipe, describeStyling } from './stylingGuide.js'
 import { WarningCode } from '../utils/warnings.js'
 
 /**
@@ -126,11 +128,14 @@ export function buildCapabilities(): Record<string, unknown> {
         accepted_keys: MERMAID_CONFIG_KEYS,
         locked_keys: Object.keys(SERVER_LOCKED_SETTINGS).concat('secure'),
         theme_css_max_length: MAX_THEME_CSS_LENGTH,
+        theme_css_forbidden_patterns: [...THEME_CSS_FORBIDDEN_PATTERNS],
         layout: { accepted: [...LAYOUT_VALUES] },
         elk: describeElkOptions(),
         description:
           'Mermaid settings. Unknown top-level keys and unknown elk keys are ignored with unknown_key. ' +
-          'Locked keys are ignored with locked_setting_override_ignored.'
+          'Locked keys are ignored with locked_setting_override_ignored. A themeCSS in this request field that is ' +
+          'too long or has a forbidden pattern is rejected with 400 (not a warning). A themeCSS written in the ' +
+          'diagram itself (front matter config) is not checked for length or for these patterns.'
       },
       post_process: {
         type: 'object',
@@ -215,10 +220,14 @@ export function buildCapabilities(): Record<string, unknown> {
       },
       slide_ready_png: {
         how: 'Request format png with hide_title: true and background_color: "#FFFFFF"; read X-Diagram-* to place it.'
-      }
+      },
+      rounded_corners_and_line_width: describeRoundedCornersRecipe()
     },
+    styling: describeStyling(),
     limitations: [
       'ELK spacing (nodeSpacing / rankSpacing) has no effect; the ELK layout uses fixed spacing.',
+      // Mermaid 11.17.2 + layout-elk 0.2.3 copy the mindmap's empty x/y into ELK, which then fails (500). Upstream issue.
+      'Mindmaps cannot use the ELK layout (layout: elk returns render_error 500); use the default layout.',
       'Class diagram boxes cannot be made the same size.',
       'ER diagram boxes do not line up with minEntityWidth.',
       'Nodes cannot be placed at fixed positions.',
@@ -238,6 +247,12 @@ function describeElkOptions(): Record<string, unknown> {
     ])
   )
 }
+
+/**
+ * Written to the server log only. A themeCSS with a forbidden pattern fails
+ * with 400, so its code never reaches X-Render-Warnings and is not listed.
+ */
+const LOG_ONLY_WARNINGS = new Set<WarningCode>([WarningCode.ThemeCssRejected])
 
 function describeWarnings(): Array<Record<string, string>> {
   const meaning: Record<WarningCode, [string, string]> = {
@@ -274,11 +289,13 @@ function describeWarnings(): Array<Record<string, string>> {
     [WarningCode.ScaleIgnoredForSvg]: ['scale was ignored for SVG.', 'Remove scale or request png.'],
     [WarningCode.UnknownKey]: ['An unknown setting was ignored.', 'Check the field name.']
   }
-  const entries: Array<Record<string, string>> = Object.values(WarningCode).map((code) => ({
-    code,
-    meaning: meaning[code][0],
-    fix: meaning[code][1]
-  }))
+  const entries: Array<Record<string, string>> = Object.values(WarningCode)
+    .filter((code) => !LOG_ONLY_WARNINGS.has(code))
+    .map((code) => ({
+      code,
+      meaning: meaning[code][0],
+      fix: meaning[code][1]
+    }))
   entries.push({
     code: 'warnings_truncated',
     meaning: 'Some warnings were omitted from X-Render-Warnings (value: how many).',

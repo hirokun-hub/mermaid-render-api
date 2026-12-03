@@ -113,7 +113,7 @@ Mermaidコードを画像に変換します。
 
 - 1件の形: `{"code": "...", "field": "...", "message": "...", "hint": "...", "value": "..."}`（`value` は必要なときだけ。利用者の入力した値は制御文字を除き 64 文字まで）
 - JSON は ASCII だけで書く（日本語などは `\uXXXX`）。最大 10 件・4096 バイトまで。超えたときは後ろから削り、最後に `warnings_truncated`（`value` に省いた件数）を入れる
-- 並び順: `png_scale_reduced` → `option_ignored_in_cli_mode` → `hide_title_unsupported_format` → `hide_title_no_effect` → `font_not_installed` → `locked_setting_override_ignored` → `theme_css_rejected` → `prototype_pollution_attempt` → `svg_only_option_in_png` → `scale_ignored_for_svg` → `unknown_key`
+- 並び順: `png_scale_reduced` → `option_ignored_in_cli_mode` → `hide_title_unsupported_format` → `hide_title_no_effect` → `font_not_installed` → `locked_setting_override_ignored` → `prototype_pollution_attempt` → `svg_only_option_in_png` → `scale_ignored_for_svg` → `unknown_key`
 
 | code | いつ出るか |
 |---|---|
@@ -123,11 +123,12 @@ Mermaidコードを画像に変換します。
 | `hide_title_no_effect` | `hide_title` を指定したが、消す題名が無かった |
 | `font_not_installed` | 入っていないフォントを指定した（`value` はフォント名） |
 | `locked_setting_override_ignored` | 書き換え禁止の設定を指定した |
-| `theme_css_rejected` | 受け付けない `themeCSS` |
 | `prototype_pollution_attempt` | 危険なキー（`__proto__` など） |
 | `svg_only_option_in_png` | SVG 専用の指定を PNG で使った |
 | `scale_ignored_for_svg` | SVG で `scale` を指定した |
 | `unknown_key` | 知らない設定の項目 |
+
+`mermaid_config.themeCSS` が長すぎるとき（4096 文字超え）や、禁止の書き方（`GET /capabilities` の `theme_css_forbidden_patterns`）を含むときは、警告ではなく 400 で返ります。この検査の対象は、リクエストの `mermaid_config.themeCSS` だけです。図の先頭（フロントマター）に書いた `themeCSS` は、長さも禁止の書き方も検査しません。
 
 ### エラーレスポンス
 
@@ -176,11 +177,12 @@ AI が「何をどう指定できるか」を読むための入口です。JSON 
 - `defaults`: 何も指定しないときの見た目
 - `fonts`: サーバーに入っているフォントの一覧
 - `warnings`: 警告の一覧（code・意味・直し方）
-- `recipes`: 箱の大きさのそろえ方、アイコンの入れ方と上限、ELK で指定できる項目、スライド用の PNG の頼み方
+- `recipes`: 箱の大きさのそろえ方、アイコンの入れ方と上限、ELK で指定できる項目、スライド用の PNG の頼み方、角を丸くして線の太さを決める themeCSS（`rounded_corners_and_line_width`。数字の所は `{radius}`・`{line_width}`。角が効く種類・線が効く種類・注意つき）
+- `styling`: 見た目を変える5つの方法（`theme_variables`・`theme_css`・`class_def_style`・`html_label`・`diagram_config`）が、図の種類ごとに効くかどうか。図の1行目に書く語（`flowchart` など）ごとに、`works`（試した書き方で絵が変わった）・`no_effect`（描けたが変わらなかった）・`rejected`（その書き方では描けなかった）・`not_available`（設定の区分が無い）のどれかを返す。種類ごとに書き方が違うものは、試した書き方（`tried`）も返す。同じ種類を別の語で書き始めた場合（`graph`・`classDiagram-v2`・`C4Container` など）は、`styling.aliases` がどの語の行を見ればよいかを返す（例: `graph` → `flowchart`）。別の語でも結果が違うもの（`flowchart-elk`）は、その語の行がある。1行目の語は大文字・小文字を区別するが、石川図（`ishikawa-beta`・`ishikawa`）と、要求図の `requirement` より後ろだけは、Mermaid がどの書き方でも読むので、区別せずに探す。結果は測って作っており（`scripts/styling-support.ts`）、測ったときの部品の版は `measured_with` で分かる
 - `limitations`: できないこと
 - `versions`: Mermaid などの版
 
-項目・既定値・上限は、入力の検査と同じ定義から作っています。
+項目・既定値・上限は、入力の検査と同じ定義から作っています。API が見た目を自分で当てることはありません（`styling` と `recipes` は案内だけです）。
 
 ---
 

@@ -1,0 +1,7 @@
+architecture-beta
+  group api(cloud)[描画API]
+  service server(server)[サーバー] in api
+  service db(database)[保存先] in api
+  service disk(disk)[一時領域] in api
+  db:L -- R:server
+  disk:T -- B:server
