@@ -140,11 +140,13 @@ done
 | `browser_pool_in_use` | ピーク時も `POOL_QUEUE_MAX (20)` 未満 | `POOL_QUEUE_MAX` に張り付くなら要調査 |
 | `browser_pool_queue_size` | 平常時 0、バースト時に一時的に上昇 | ≥ 10 が継続するなら要調査 |
 
-異常検知時は §5 ロールバックへ進む。
+異常検知時は §5 ロールバックへ進む。ただし、§8（作り直さない切り替え）で切り替えたときは、§5 ではなく **§8.4** で戻す（§5.1 が指す名札 `mermaid-render-api-mermaid-render-api:rollback-YYYYMMDD` は、§8.1 では作らないため）。
 
 ---
 
 ## 5. ロールバック手順
+
+> **§8（作り直さない切り替え）で切り替えたときは、この節ではなく §8.4 で戻す。** 戻す用の名札は §8.1 で `mermaid-render-api:rollback-YYYYMMDD` として付けていて、下の §5.1 の名札（`mermaid-render-api-mermaid-render-api:rollback-YYYYMMDD`）とは名前が違う。
 
 ### 5.1 ロールバック実行
 
@@ -280,6 +282,17 @@ docker compose -f docker-compose.yml -f docker-compose.dev-sysadmin.yml \
   up -d --no-build mermaid-render-api
 docker inspect mermaid-render-api-mermaid-render-api-1 --format '{{.Image}}'   # 3101 で試したものと一致すること
 ```
+
+- 切り替えたら §4.2 の 5 分監視をする。異常があれば §8.4 で戻す
+
+### 8.3.1 e2e の分け方
+
+| いつ | コマンド | 渡す環境変数 |
+|---|---|---|
+| 切り替えの前（3101 など） | `npm run test:e2e`（A1〜A9・B1・B2） | `E2E_BASE_URL`（試すサーバー）、`E2E_IMAGE`（候補のイメージ。B1 と A4 が使う） |
+| 本番を切り替えたあと | `npm run test:e2e:production`（B3） | `E2E_BASE_URL`（本番）、`E2E_EXPECTED_IMAGE_ID`（3101 で試したイメージの識別子）、必要なら `E2E_CONTAINER`（本番の入れ物の名前。既定 `mermaid-render-api-mermaid-render-api-1`） |
+
+- B3 は、本番の入れ物が動いていて、`E2E_BASE_URL` のポートをその入れ物が公開していることも確かめる（別の入れ物へつないで合格しないため）。実測記録の step 11 の節（版・識別子・戻す手順）を読むので、記録を書いてから流す
 
 ### 8.4 戻す
 

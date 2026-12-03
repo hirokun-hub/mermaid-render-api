@@ -13,6 +13,7 @@
     "perf:check": "tsx scripts/perf-check.ts",
     "perf:compare": "tsx scripts/perf-compare.ts",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "test:e2e:production": "vitest run --config vitest.e2e-production.config.ts",
     "render:compare": "tsx scripts/render-compare.ts"
   },
   "repository": {
