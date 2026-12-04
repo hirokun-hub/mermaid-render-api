@@ -1,4 +1,4 @@
-import express, { Request, Response } from 'express'
+import express, { NextFunction, Request, Response } from 'express'
 
 import {
   BODY_LIMIT_BYTES,
@@ -12,6 +12,14 @@ import { logRequest, logResponse, logError } from '../utils/logger.js'
 import { validateRenderRequest } from '../validation/inputValidator.js'
 import { RateLimiter } from '../limiter/rateLimiter.js'
 import { createRenderer } from '../renderer/createRenderer.js'
+import { collectDeclaredFontFamilies } from '../renderer/declaredFonts.js'
+import {
+  findMissingFontFamilies,
+  loadInstalledFontFamilies
+} from '../renderer/fontCatalog.js'
+import { removeFrontmatterTitle } from '../renderer/frontmatterTitle.js'
+import { registerCapabilitiesRoute } from './capabilities.js'
+import { formatWarningsHeader } from './warningHeader.js'
 import type {
   RenderErrorType,
   RendererCloseOptions
@@ -38,6 +46,8 @@ registerObservabilityRoutes(app, {
   isPoolReady: async () => renderer.isPoolReady?.() ?? false
 })
 
+registerCapabilitiesRoute(app)
+
 app.use(express.json({ limit: BODY_LIMIT_BYTES, strict: true }))
 
 app.post('/render', async (req: Request, res: Response) => {
@@ -60,7 +70,9 @@ app.post('/render', async (req: Request, res: Response) => {
     timeout_ms: req.body.timeout_ms,
     mermaid_config: req.body.mermaid_config,
     post_process: req.body.post_process,
-    scale: req.body.scale
+    scale: req.body.scale,
+    hide_title: req.body.hide_title,
+    background_color: req.body.background_color
   })
 
   const requestedFormat = validation.requestedFormat
@@ -168,15 +180,17 @@ app.post('/render', async (req: Request, res: Response) => {
       validation.mermaidConfig,
       warnings
     )
+    const code = prepareCode(req.body.code as string, validation, warnings)
     renderStart = Date.now()
     const renderResult = await renderer.render({
       requestId,
-      code: req.body.code,
+      code,
       format: normalizedFormat,
       timeoutMs: validation.timeoutMs,
       scale: normalizedFormat === 'png' ? validation.scale : undefined,
       mermaidConfig,
-      postProcess: validation.postProcess
+      postProcess: validation.postProcess,
+      backgroundColor: validation.backgroundColor
     })
     queueMs = renderResult.queueMs ?? 0
     renderMs = Date.now() - renderStart
@@ -207,10 +221,15 @@ app.post('/render', async (req: Request, res: Response) => {
       return
     }
 
+    for (const warning of renderResult.warnings ?? []) {
+      warnings.add(warning.code, warning.detail)
+    }
     res
       .status(200)
       .set('Content-Type', CONTENT_TYPE_MAP[normalizedFormat])
       .set('X-Request-Id', requestId)
+      .set(buildSizeHeaders(renderResult))
+      .set('X-Render-Warnings', formatWarningsHeader(warnings.list()))
       .send(renderResult.data)
   } catch (error) {
     result = 'render_error'
@@ -251,15 +270,115 @@ app.get('/healthz', (req: Request, res: Response) => {
   logResponse(requestId, 200, duration, 'success', null)
 })
 
+/**
+ * Turns body-parser's "too large" error into the usual JSON error response.
+ * Other body errors (such as malformed JSON) keep Express's default handling.
+ */
+app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
+  if (!isPayloadTooLarge(error)) {
+    next(error)
+    return
+  }
+  const requestId = generateRequestId()
+  res
+    .status(413)
+    .set('Content-Type', 'application/json')
+    .set('X-Request-Id', requestId)
+    .json(
+      buildErrorResponse({
+        requestId,
+        errorType: 'payload_too_large',
+        statusCode: 413,
+        stderr: '',
+        exitCode: null,
+        format: DEFAULT_FORMAT,
+        errorMessage:
+          `Request body exceeds the limit of ${BODY_LIMIT_BYTES} bytes. ` +
+          'Make embedded icons smaller (2x size or less, fewer colors), ' +
+          'or split the diagram into several requests.',
+        errorField: null,
+        errorConstraint: 'max_body_bytes'
+      })
+    )
+})
+
+function isPayloadTooLarge(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { type?: unknown }).type === 'entity.too.large'
+  )
+}
+
 async function closeRenderer(options: RendererCloseOptions = {}): Promise<void> {
   await renderer.close(options)
 }
 
 async function readyRenderer(): Promise<void> {
-  await renderer.ready()
+  await Promise.all([renderer.ready(), loadInstalledFontFamilies()])
 }
 
 export { app, closeRenderer, readyRenderer }
+
+/**
+ * Steps before drawing, the same in both renderer modes:
+ * remove the front matter title (hide_title) and check requested fonts.
+ */
+function prepareCode(
+  code: string,
+  validation: ReturnType<typeof validateRenderRequest>,
+  warnings: WarningCollector
+): string {
+  let prepared = code
+  if (validation.hideTitle) {
+    const removed = removeFrontmatterTitle(code)
+    if (removed.result === 'removed') {
+      prepared = removed.code
+    } else if (removed.result === 'not_found') {
+      warnings.add(WarningCode.HideTitleNoEffect, {})
+    } else {
+      warnings.add(WarningCode.HideTitleUnsupportedFormat, {})
+    }
+  }
+
+  const declared = collectDeclaredFontFamilies({
+    mermaidConfig: validation.mermaidConfig,
+    code: prepared
+  })
+  for (const missing of findMissingFontFamilies(declared)) {
+    warnings.add(WarningCode.FontNotInstalled, {
+      family: missing.family,
+      field: missing.field
+    })
+  }
+  return prepared
+}
+
+function buildSizeHeaders(result: {
+  diagramWidth?: number
+  diagramHeight?: number
+  imageWidth?: number
+  imageHeight?: number
+  imageScale?: number
+}): Record<string, string> {
+  const headers: Record<string, string> = {}
+  const round = (value: number, digits: number) => {
+    const factor = 10 ** digits
+    return String(Math.round(value * factor) / factor)
+  }
+  if (result.diagramWidth !== undefined && result.diagramHeight !== undefined) {
+    headers['X-Diagram-Width'] = round(result.diagramWidth, 1)
+    headers['X-Diagram-Height'] = round(result.diagramHeight, 1)
+  }
+  if (result.imageWidth !== undefined && result.imageHeight !== undefined) {
+    headers['X-Image-Width'] = String(result.imageWidth)
+    headers['X-Image-Height'] = String(result.imageHeight)
+  }
+  if (result.imageScale !== undefined) {
+    headers['X-Image-Scale'] = round(result.imageScale, 3)
+  }
+  return headers
+}
 
 function addSvgOnlyPostProcessWarningForPng(
   format: string,

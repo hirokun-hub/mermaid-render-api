@@ -1,0 +1,38 @@
+---
+title: "S2 字を 16px にして間隔を詰めた"
+config:
+  theme: neutral
+  themeVariables:
+    fontSize: 16px
+  flowchart:
+    wrappingWidth: 460
+    nodeSpacing: 4
+    rankSpacing: 40
+    padding: 6
+    subGraphTitleMargin:
+      top: 0
+      bottom: 14
+---
+flowchart LR
+  subgraph AUTO["<b>自動で集める</b>"]
+    A1["<div style='text-align:left;line-height:1.3'><span style='font-size:18.67px;font-weight:700'>売上の記録</span><br>毎日届く</div>"]
+    A2["<div style='text-align:left;line-height:1.3'><span style='font-size:18.67px;font-weight:700'>日報</span><br>毎日届く</div>"]
+    A3["<div style='text-align:left;line-height:1.3'><span style='font-size:18.67px;font-weight:700'>レジの記録</span><br>専用の画面から取り出す</div>"]
+  end
+  subgraph HAND["<b>手で入れる</b>"]
+    H1["<div style='text-align:left;line-height:1.3'><span style='font-size:18.67px;font-weight:700'>入力フォーム</span><br>ほかに無い項目だけ</div>"]
+  end
+  DB["<div style='line-height:1.4'><span style='font-size:21.33px;font-weight:700'>1つにまとめる</span><br>集めた記録を、<br>店ごと・担当者ごとにそろえる</div>"]
+  LG["<div style='line-height:1.4'><span style='font-size:21.33px;font-weight:700'>ログインして見る</span><br>担当者ごとの<br>ログインで見る</div>"]
+  A1 --> DB
+  A2 --> DB
+  A3 --> DB
+  H1 --> DB
+  DB --> LG
+  classDef src fill:#FFFFFF,stroke:#D5DCE5,stroke-width:2px,color:#13233F
+  classDef hub fill:#E6F2F3,stroke:#A9D3D7,stroke-width:2px,color:#13233F
+  class A1,A2,A3,H1,LG src
+  class DB hub
+  style AUTO fill:#FFFFFF,stroke:#FFFFFF
+  style HAND fill:#FFFFFF,stroke:#FFFFFF
+  linkStyle default stroke:#0E7C86,stroke-width:3px

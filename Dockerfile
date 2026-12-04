@@ -1,5 +1,5 @@
 # Builder stage compiles TypeScript and installs dependencies
-FROM node:20-bullseye-slim AS builder
+FROM node:24-trixie-slim AS builder
 WORKDIR /app
 
 ENV PUPPETEER_SKIP_DOWNLOAD=true
@@ -13,45 +13,22 @@ COPY . .
 RUN npm run build
 
 # Runtime stage
-FROM node:20-bullseye-slim
+FROM node:24-trixie-slim
 WORKDIR /app
 
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 
+# chromium-headless-shell keeps the "old headless" mode used so far.
+# Libraries Chromium needs come in as its package dependencies.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
-    chromium \
+    chromium-headless-shell \
     chromium-sandbox \
     tini \
+    fontconfig \
     fonts-noto-cjk \
     fonts-noto-color-emoji \
-    libcairo2 \
-    libpango-1.0-0 \
-    libjpeg62-turbo \
-    libgif7 \
-    libgdk-pixbuf2.0-0 \
-    libx11-6 \
-    libxcb1 \
-    libxcomposite1 \
-    libxcursor1 \
-    libxdamage1 \
-    libxext6 \
-    libxfixes3 \
-    libxrandr2 \
-    libxtst6 \
-    libatk1.0-0 \
-    libatk-bridge2.0-0 \
-    libnss3 \
-    libasound2 \
-    libgbm1 \
-    libpangocairo-1.0-0 \
-    libgtk-3-0 \
-    libxss1 \
-    libappindicator3-1 \
     fonts-liberation \
-    gconf-service \
-    libudev1 \
-    lsb-release \
   && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /app/package*.json ./
@@ -63,7 +40,7 @@ RUN npm ci --omit=dev
 ENV NODE_ENV=production
 ENV TZ=UTC
 ENV NODE_OPTIONS="--disable-proto=delete"
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-headless-shell
 ENV PUPPETEER_CONFIG_PATH=/app/puppeteer.config.json
 ENV MERMAID_CONFIG_PATH=/app/mermaid.config.json
 ENV HOME=/tmp

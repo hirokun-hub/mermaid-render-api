@@ -1,0 +1,9 @@
+zenuml
+  title 描画の順番
+  @Actor 利用者
+  @Boundary API
+  @Entity ブラウザ
+  利用者->API.render() {
+    ブラウザ.draw()
+    return 画像
+  }

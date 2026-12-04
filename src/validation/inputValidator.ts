@@ -30,6 +30,8 @@ export interface RenderRequestInput {
   mermaid_config?: unknown
   post_process?: unknown
   scale?: unknown
+  hide_title?: unknown
+  background_color?: unknown
 }
 
 export interface ValidateResultError {
@@ -51,6 +53,9 @@ export interface ValidationResult {
   warnings: Warning[]
   mermaidConfig?: Partial<MermaidConfig>
   postProcess: NormalizedPostProcess
+  hideTitle: boolean
+  /** undefined when the request did not set background_color. */
+  backgroundColor?: string
   error?: ValidateResultError
 }
 
@@ -58,9 +63,42 @@ type ValueKind = 'string' | 'number' | 'boolean' | 'string_array' | 'object'
 
 interface ConfigSchemaNode {
   kind?: ValueKind
+  /** Accepted string values (checked when kind is 'string'). */
+  values?: readonly string[]
   children?: Record<string, ConfigSchemaNode>
   passThroughChildren?: boolean
 }
+
+/** Layouts accepted in mermaid_config.layout. */
+export const LAYOUT_VALUES = ['dagre', 'elk'] as const
+
+/** mermaid_config.elk: only the options in Mermaid 11.17.2's config type. */
+export const ELK_SCHEMA: Record<string, ConfigSchemaNode> = {
+  mergeEdges: { kind: 'boolean' },
+  nodePlacementStrategy: {
+    kind: 'string',
+    values: ['SIMPLE', 'NETWORK_SIMPLEX', 'LINEAR_SEGMENTS', 'BRANDES_KOEPF']
+  },
+  nodePlacementAlignment: {
+    kind: 'string',
+    values: ['NONE', 'LEFTUP', 'LEFTDOWN', 'RIGHTUP', 'RIGHTDOWN', 'BALANCED']
+  },
+  cycleBreakingStrategy: {
+    kind: 'string',
+    values: ['GREEDY', 'DEPTH_FIRST', 'INTERACTIVE', 'MODEL_ORDER', 'GREEDY_MODEL_ORDER']
+  },
+  considerModelOrder: {
+    kind: 'string',
+    values: ['NONE', 'NODES_AND_EDGES', 'PREFER_EDGES', 'PREFER_NODES']
+  },
+  forceNodeModelOrder: { kind: 'boolean' },
+  keepEntryNodeOnTop: { kind: 'boolean' }
+}
+
+/** background_color: "transparent" or #RRGGBB. */
+export const BACKGROUND_COLOR_TRANSPARENT = 'transparent'
+export const BACKGROUND_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/
+export const DEFAULT_HIDE_TITLE = false
 
 const LOCKED_SETTING_KEYS = new Set([
   'securityLevel',
@@ -99,10 +137,15 @@ const MERMAID_CONFIG_SCHEMA: Record<string, ConfigSchemaNode> = {
   er: { kind: 'object', passThroughChildren: true },
   class: { kind: 'object', passThroughChildren: true },
   state: { kind: 'object', passThroughChildren: true },
-  mindmap: { kind: 'object', passThroughChildren: true }
+  mindmap: { kind: 'object', passThroughChildren: true },
+  layout: { kind: 'string', values: LAYOUT_VALUES },
+  elk: { kind: 'object', children: ELK_SCHEMA }
 }
 
-const DEFAULT_POST_PROCESS: NormalizedPostProcess = {
+/** Top-level keys of mermaid_config that are checked (others are dropped with unknown_key). */
+export const MERMAID_CONFIG_KEYS = Object.keys(MERMAID_CONFIG_SCHEMA)
+
+export const DEFAULT_POST_PROCESS: NormalizedPostProcess = {
   rewrite_ids: true,
   strip_max_width: false
 }
@@ -158,10 +201,59 @@ export function validateRenderRequest(input: RenderRequestInput): ValidationResu
   )
   if (!postProcessResult.valid) return postProcessResult
 
+  const hideTitleResult = validateHideTitle(input.hide_title, postProcessResult, warnings)
+  if (!hideTitleResult.valid) return hideTitleResult
+
+  const backgroundResult = validateBackgroundColor(
+    input.background_color,
+    hideTitleResult,
+    warnings
+  )
+  if (!backgroundResult.valid) return backgroundResult
+
   return {
-    ...postProcessResult,
+    ...backgroundResult,
     warnings: warnings.drain()
   }
+}
+
+function validateHideTitle(
+  raw: unknown,
+  base: ValidationResult,
+  warnings: WarningCollector
+): ValidationResult {
+  if (raw === undefined) return { ...base, hideTitle: DEFAULT_HIDE_TITLE }
+  if (typeof raw !== 'boolean') {
+    return invalid(base, 'hide_title must be a boolean', 'hide_title', 'type_mismatch', warnings)
+  }
+  return { ...base, hideTitle: raw }
+}
+
+function validateBackgroundColor(
+  raw: unknown,
+  base: ValidationResult,
+  warnings: WarningCollector
+): ValidationResult {
+  if (raw === undefined) return { ...base, backgroundColor: undefined }
+  if (typeof raw !== 'string') {
+    return invalid(
+      base,
+      'background_color must be a string',
+      'background_color',
+      'type_mismatch',
+      warnings
+    )
+  }
+  if (raw !== BACKGROUND_COLOR_TRANSPARENT && !BACKGROUND_COLOR_PATTERN.test(raw)) {
+    return invalid(
+      base,
+      'background_color must be "transparent" or a hex color like #RRGGBB',
+      'background_color',
+      'unsupported_value',
+      warnings
+    )
+  }
+  return { ...base, backgroundColor: raw }
 }
 
 function createBaseResult(
@@ -184,7 +276,8 @@ function createBaseResult(
     timeoutMs: DEFAULT_TIMEOUT_MS,
     scale: DEFAULT_PNG_SCALE,
     warnings: warnings.drain(),
-    postProcess: { ...DEFAULT_POST_PROCESS }
+    postProcess: { ...DEFAULT_POST_PROCESS },
+    hideTitle: DEFAULT_HIDE_TITLE
   }
 }
 
@@ -382,7 +475,8 @@ function sanitizeMermaidConfig(
   source: Record<string, unknown>,
   schema: Record<string, ConfigSchemaNode>,
   path: string,
-  warnings: WarningCollector
+  warnings: WarningCollector,
+  strict = path === 'mermaid_config'
 ):
   | { valid: true; value: Record<string, MermaidConfigValue> }
   | { valid: false; message: string; field: string; constraint: string } {
@@ -403,7 +497,7 @@ function sanitizeMermaidConfig(
 
     const node = schema[key]
     if (!node) {
-      if (path === 'mermaid_config') {
+      if (strict) {
         warnings.add(WarningCode.UnknownKey, { key: field })
         continue
       }
@@ -426,7 +520,8 @@ function sanitizeMermaidConfig(
         value as Record<string, unknown>,
         node.children ?? {},
         field,
-        warnings
+        warnings,
+        node.passThroughChildren !== true
       )
       if (!nested.valid) return nested
       sanitized[key] = nested.value
@@ -440,6 +535,15 @@ function sanitizeMermaidConfig(
         message: `${field} must be a ${expectedKind}`,
         field,
         constraint: 'type_mismatch'
+      }
+    }
+
+    if (node.values && !node.values.includes(value as string)) {
+      return {
+        valid: false,
+        message: `${field} must be one of: ${node.values.join(', ')}`,
+        field,
+        constraint: 'unsupported_value'
       }
     }
 

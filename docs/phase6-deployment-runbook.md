@@ -140,11 +140,13 @@ done
 | `browser_pool_in_use` | ピーク時も `POOL_QUEUE_MAX (20)` 未満 | `POOL_QUEUE_MAX` に張り付くなら要調査 |
 | `browser_pool_queue_size` | 平常時 0、バースト時に一時的に上昇 | ≥ 10 が継続するなら要調査 |
 
-異常検知時は §5 ロールバックへ進む。
+異常検知時は §5 ロールバックへ進む。ただし、§8（作り直さない切り替え）で切り替えたときは、§5 ではなく **§8.4** で戻す（§5.1 が指す名札 `mermaid-render-api-mermaid-render-api:rollback-YYYYMMDD` は、§8.1 では作らないため）。
 
 ---
 
 ## 5. ロールバック手順
+
+> **§8（作り直さない切り替え）で切り替えたときは、この節ではなく §8.4 で戻す。** 戻す用の名札は §8.1 で `mermaid-render-api:rollback-YYYYMMDD` として付けていて、下の §5.1 の名札（`mermaid-render-api-mermaid-render-api:rollback-YYYYMMDD`）とは名前が違う。
 
 ### 5.1 ロールバック実行
 
@@ -237,3 +239,68 @@ playwright-cli -s=phase6-swap screenshot /tmp/case10_img_mode.png
 - [ ] §6 配布 HTML embed 目視で clip / max-width 干渉 / 余白 3 課題が解消
 
 §7 末尾の §4.1 以降は本番切替を実施する日に埋める。本 runbook は MVP 受入として §2 / §3 / §5.2 (試走) を最低限完了させる。
+
+---
+
+## 8. 作り直さない切り替え（設計書 001 Phase 2 で追記）
+
+§1.4・§4.1 は、切り替えのたびにイメージをビルドする。設計書 001（`docs/specs/001_2026-12-02_AIが操りやすい描画API.md`）からは、**本番の機種でイメージを1回だけビルドし、試験と切り替えに同じイメージを使う**。ベースのタグや Debian のパッケージは日々更新されるので、作り直すと中身が変わり得るためである。
+
+- `docker-compose.yml` には `image:` が無いので、サービスが使うイメージの名前は `<プロジェクト名>-<サービス名>:latest`（例 `mermaid-render-api-mermaid-render-api:latest`・`mermaid-render-api-mermaid-render-api-test:latest`）になる。切り替えは、この名札を付け替えて `up -d --no-build` で起動し直す。`docker-compose.yml` は書き換えない（§5.1 の `image:` 行の書き換えは不要になる）
+- `docker compose` は、リポジトリの一番上（プロジェクト名が `mermaid-render-api` になる所）で打つ
+
+### 8.1 候補のビルドと名札（1回だけ）
+
+```bash
+# 試すコミットを一時フォルダに取り出してビルドする（作業ツリーは触らない）
+git fetch origin
+git archive <commit> | tar -x -C <一時フォルダ>
+docker build -t mermaid-render-api:candidate-<commit> <一時フォルダ>
+docker image inspect mermaid-render-api:candidate-<commit> --format '{{.Id}}'   # 識別子を記録する
+
+# 今の本番のイメージに、戻す用の名札を付ける（動いている入れ物の識別子から付ける）
+docker inspect mermaid-render-api-mermaid-render-api-1 --format '{{.Image}}'
+docker image tag <その識別子> mermaid-render-api:rollback-YYYYMMDD
+```
+
+- SSH の非対話のシェルから Docker Desktop のビルドを打つと、資格情報の道具（`docker-credential-desktop.exe`）が `PATH` に無くて失敗することがある。そのときは、その実行の間だけ道具のあるフォルダを `PATH` に足す
+
+### 8.2 テスト用（3101）で動かす
+
+```bash
+docker image tag mermaid-render-api:candidate-<commit> mermaid-render-api-mermaid-render-api-test:latest
+docker compose -f docker-compose.yml -f docker-compose.dev-sysadmin.yml \
+  --profile test up -d --no-build mermaid-render-api-test
+docker inspect mermaid-render-api-mermaid-render-api-test-1 --format '{{.Image}}'   # 記録した識別子と一致すること
+```
+
+### 8.3 本番（3100）の切り替え（ユーザーの OK のあと）
+
+```bash
+docker image tag mermaid-render-api:candidate-<commit> mermaid-render-api-mermaid-render-api:latest
+docker compose -f docker-compose.yml -f docker-compose.dev-sysadmin.yml \
+  up -d --no-build mermaid-render-api
+docker inspect mermaid-render-api-mermaid-render-api-1 --format '{{.Image}}'   # 3101 で試したものと一致すること
+```
+
+- 切り替えたら §4.2 の 5 分監視をする。異常があれば §8.4 で戻す
+
+### 8.3.1 e2e の分け方
+
+| いつ | コマンド | 渡す環境変数 |
+|---|---|---|
+| 切り替えの前（3101 など） | `npm run test:e2e`（A1〜A9・B1・B2） | `E2E_BASE_URL`（試すサーバー）、`E2E_IMAGE`（候補のイメージ。B1 と A4 が使う） |
+| 本番を切り替えたあと | `npm run test:e2e:production`（B3） | `E2E_BASE_URL`（本番）、`E2E_EXPECTED_IMAGE_ID`（3101 で試したイメージの識別子）、必要なら `E2E_CONTAINER`（本番の入れ物の名前。既定 `mermaid-render-api-mermaid-render-api-1`） |
+
+- B3 は、本番の入れ物が動いていて、`E2E_BASE_URL` のポートをその入れ物が公開していることも確かめる（別の入れ物へつないで合格しないため）。実測記録の step 11 の節（版・識別子・戻す手順）を読むので、記録を書いてから流す
+
+### 8.4 戻す
+
+```bash
+docker image tag mermaid-render-api:rollback-YYYYMMDD mermaid-render-api-mermaid-render-api:latest
+docker compose -f docker-compose.yml -f docker-compose.dev-sysadmin.yml \
+  up -d --no-build mermaid-render-api
+docker inspect mermaid-render-api-mermaid-render-api-1 --format '{{.Image}}'   # 戻す用の識別子と一致すること
+```
+
+- 試し（2026-12-03、3101 で実施）: 3101 を戻す用のイメージに切り替え、そのあと候補に戻した。どちらも、識別子が記録と一致し、`/readyz` が 200、`/render` で SVG と PNG が返った。起動し直してから応答するまで約2秒。結果は設計書 001 の実測記録に書いた

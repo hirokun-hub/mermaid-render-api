@@ -163,3 +163,53 @@
 | 解除条件 | `express` / `body-parser` が `qs >= 6.15.0` を依存する版へ更新されたとき |
 | owner | hirokun-hub |
 | 再評価期限 | 2026-11-13 |
+
+---
+
+## 4. 2026-12-02 の更新（設計書 001「AI が操りやすい描画 API」）
+
+設計書: `docs/specs/001_2026-12-02_AIが操りやすい描画API.md`（4-4）。実測は同じフォルダの実測記録に書く。
+
+### 4.1 版の変更
+
+| 部品 | 変更前 | 変更後 | 理由 |
+|---|---|---|---|
+| 土台のイメージ（2段とも） | `node:20-bullseye-slim` | `node:24-trixie-slim` | Debian 11・Node 20 の保守が終わり、Debian 11 の配布物が取れなくなってビルドできないため |
+| Chromium | `chromium`（Debian 11 の 120 系） | `chromium-headless-shell`（Debian 13 の 156 系） | 今と同じ「旧来のヘッドレス」の起動方式を保つ。`chromium` 本体は不要だった |
+| `@mermaid-js/mermaid-cli` | `11.14.0` | `11.17.1` | 同じ 11 系の最新。Puppeteer 25 を受け付ける（peerDependencies `^23 \|\| ^24 \|\| ^25`） |
+| `puppeteer` | `23.11.1` | `25.16.0` | 依存の監査の指摘（`basic-ftp`・`ip-address` など）を解消 |
+| Express 系 | 範囲内 | `npm update` で範囲内の最新（express 5.3.0 など） | 範囲内の更新 |
+
+### 4.2 `overrides` の変更
+
+| エントリ | 変更 | 理由 |
+|---|---|---|
+| `mermaid: "11.17.2"` | 追加 | CLI の範囲指定 `^11.14.0` だけでは 11.17.2 になる保証が無いため。解除条件: CLI の依存が 11.17.2 以上を指すようになったとき |
+| `dompurify` | `3.4.2` → `3.4.17` | npm で入る版を最新の修正版にそろえる |
+| `basic-ftp` | 削除 | Puppeteer 25 の依存のつながりに無い（`npm ls basic-ftp` が空） |
+| `lodash` | 削除 | `@zenuml/core` 3.50 系の依存のつながりに無い（`npm ls lodash` が空） |
+| `anymatch` / `readdirp` / `micromatch` 配下の `picomatch` | 削除 | 3つとも依存のつながりに無い（`npm ls` が空） |
+| `lodash-es`・`path-to-regexp`・`tinyglobby` / `fdir` 配下の `picomatch` | 据え置き | 依存のつながりに残っているため |
+
+2章の 2.1・2.2・2.5 は、上のとおり削除した。2.7 の版は 3.4.17 に読み替える。
+
+### 4.3 3章（残存 advisory）の状態
+
+`npm audit --omit=dev` の結果、3.1（postcss）・3.2（ip-address）・3.3（uuid）・3.4（qs）は指摘が無くなった（uuid は 14.0.3、qs は 6.17.1 が入る。postcss と ip-address は本番の依存のつながりに無い）。
+
+### 4.4 Mermaid の配布物の中の DOMPurify
+
+- npm で入る版（`overrides`）は 3.4.17。ただし、ブラウザが実際に読むのは、Mermaid の配布物（mermaid-cli が読み込む `mermaid.esm.mjs` のチャンク）の中に入っている DOMPurify で、版は **3.4.12**（配布物の `DOMPurify.version` で確認）
+- 3.4.12 より後に公開された弱点は、どれも `IN_PLACE` などの特定の使い方を前提にしている。Mermaid の配布物が呼んでいるのは `purify.sanitize(文字列, 設定)` の形だけで、`IN_PLACE`・`RETURN_DOM`・`RETURN_DOM_FRAGMENT` は使っていない（配布物を検索して確認）。文字列を渡す使い方では `IN_PLACE` は効かない
+- 版を記録して見守る。Mermaid を上げるときに、配布物の中の版を確かめ直す
+
+### 4.5 受け入れる「低」1件: GHSA-238p-pmpm-9mq7（KaTeX）
+
+| 項目 | 内容 |
+|---|---|
+| Advisory | GHSA-238p-pmpm-9mq7 |
+| 到達経路 | `@mermaid-js/mermaid-cli → mermaid → katex@0.16.47`（`npm audit` では mermaid・layout-elk・layout-tidy-tree・mermaid-zenuml・mermaid-cli にも同じ指摘として数えられ、合計6件の「低」になる。元は KaTeX の1件だけ） |
+| 受け入れる理由 | 成り立つには、すでに別の弱点で中身が書き換えられていることが前提になる。直った版 0.18.2 は、Mermaid 11 が受け付ける範囲 `^0.16.47` の外にあり、`overrides` で上げると Mermaid の数式の描画を壊すおそれがある |
+| 緩和策 | `securityLevel: strict`（書き換え禁止）、外への通信の遮断、DOMPurify |
+| 解除条件 | Mermaid 12 系へ移るとき（KaTeX 0.18 系を受け付ける版） |
+| 再確認の時期 | Mermaid 12 系へ移るとき、または **2027-06-30** のどちらか早い方 |

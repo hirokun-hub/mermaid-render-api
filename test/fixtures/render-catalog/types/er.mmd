@@ -1,0 +1,12 @@
+erDiagram
+  利用者 ||--o{ 注文 : する
+  注文 ||--|{ 明細 : 含む
+  商品 ||--o{ 明細 : 載る
+  利用者 {
+    int id PK
+    string 名前
+  }
+  注文 {
+    int id PK
+    date 日付
+  }

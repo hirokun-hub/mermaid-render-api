@@ -1,0 +1,11 @@
+requirementDiagram
+  requirement no_shrink {
+    id: 1
+    text: "幅の広い図も縮めずに出す"
+    risk: medium
+    verifymethod: test
+  }
+  element capture {
+    type: code
+  }
+  capture - satisfies -> no_shrink

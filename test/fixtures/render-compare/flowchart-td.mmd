@@ -1,0 +1,6 @@
+flowchart TD
+  start["Start"] --> load["Load the input file"]
+  load --> parse{"Valid format?"}
+  parse -->|yes| render["Render the diagram"]
+  parse -->|no| error["Return an error"]
+  render --> done["Done"]

@@ -1,8 +1,12 @@
 import { renderMermaid } from '@mermaid-js/mermaid-cli'
 
-import { DEFAULT_PNG_SCALE } from '../config.js'
+import type { BrowserContext } from 'puppeteer'
+
+import { DEFAULT_PNG_SCALE, MAX_PNG_PIXELS } from '../config.js'
 import { extractMermaidError } from '../utils/extractMermaidError.js'
+import { WarningCode, type Warning } from '../utils/warnings.js'
 import { BrowserPool, BrowserPoolError } from './browserPool.js'
+import { readPngSize, readSvgViewBoxSize, type Size } from './imageSize.js'
 import type {
   MermaidRendererAdapter,
   RendererCloseOptions,
@@ -11,6 +15,16 @@ import type {
   RendererPoolStats
 } from './mermaidRendererAdapter.js'
 import { applyPostProcess, buildSvgId } from './postProcess.js'
+import { planPngScale, reduceScaleForActualPixels } from './pngScalePlanner.js'
+
+/**
+ * The page body has an 8px margin on each side. Making the viewport exactly
+ * "diagram width + body margins" lets the SVG keep its own width (no shrink),
+ * while diagrams that size themselves to the container (gantt) keep the
+ * same width as in the measuring render.
+ */
+const BODY_MARGIN_TOTAL_PX = 16
+const DEFAULT_VIEWPORT_HEIGHT = 600
 
 export class ProgrammaticAdapter implements MermaidRendererAdapter {
   private started = false
@@ -35,21 +49,13 @@ export class ProgrammaticAdapter implements MermaidRendererAdapter {
       let shouldRelease = true
 
       try {
-        const renderOptions = {
-          backgroundColor: 'transparent' as const,
-          mermaidConfig: input.mermaidConfig as never,
-          svgId: input.svgId ?? buildSvgId(input.requestId, input.postProcess),
-          ...(input.format === 'png'
-            ? { viewport: { width: 800, height: 600, deviceScaleFactor: input.scale ?? DEFAULT_PNG_SCALE } }
-            : {})
-        }
-        const renderPromise = renderMermaid(context, input.code, input.format, renderOptions)
-
-        const rendered = await withTimeout(renderPromise, input.timeoutMs)
-        const data = normalizeRenderedData(rendered.data)
+        const rendered = await withTimeout(
+          this.renderInContext(context, input),
+          input.timeoutMs
+        )
         const postProcessed = applyPostProcess({
           requestId: input.requestId,
-          data,
+          data: rendered.data,
           format: input.format,
           postProcess: input.postProcess
         })
@@ -59,7 +65,13 @@ export class ProgrammaticAdapter implements MermaidRendererAdapter {
           data: postProcessed.data,
           queueMs,
           postProcessMs: postProcessed.durationMs,
-          exitCode: 0
+          exitCode: 0,
+          diagramWidth: rendered.diagram?.width,
+          diagramHeight: rendered.diagram?.height,
+          imageWidth: rendered.image?.width,
+          imageHeight: rendered.image?.height,
+          imageScale: rendered.imageScale,
+          warnings: rendered.warnings
         }
       } catch (error) {
         shouldRelease = false
@@ -119,6 +131,87 @@ export class ProgrammaticAdapter implements MermaidRendererAdapter {
     }
   }
 
+  /**
+   * SVG: one render. PNG: render the SVG first to measure the diagram, decide
+   * the scale within the pixel limit, then take the PNG (and once more with a
+   * smaller scale if the real PNG still exceeds the limit). All of it runs
+   * inside one timeout (see render()).
+   */
+  private async renderInContext(
+    context: BrowserContext,
+    input: RenderInput
+  ): Promise<RenderedImage> {
+    const baseOptions = {
+      backgroundColor: input.backgroundColor ?? 'transparent',
+      mermaidConfig: input.mermaidConfig as never,
+      svgId: input.svgId ?? buildSvgId(input.requestId, input.postProcess)
+    }
+
+    const svg = await renderMermaid(context, input.code, 'svg', baseOptions)
+    const svgData = normalizeRenderedData(svg.data)
+    const diagram = readSvgViewBoxSize(svgData.toString('utf8')) ?? undefined
+    if (input.format === 'svg') {
+      return { data: svgData, diagram, warnings: [] }
+    }
+
+    const requestedScale = input.scale ?? DEFAULT_PNG_SCALE
+    const warnings: Warning[] = []
+    let scale = requestedScale
+    if (diagram) {
+      scale = planPngScale({
+        diagramWidth: diagram.width,
+        diagramHeight: diagram.height,
+        requestedScale,
+        maxPixels: MAX_PNG_PIXELS
+      }).appliedScale
+    }
+
+    const takePng = async (deviceScaleFactor: number) => {
+      const rendered = await renderMermaid(context, input.code, 'png', {
+        ...baseOptions,
+        viewport: {
+          width: diagram
+            ? Math.ceil(diagram.width) + BODY_MARGIN_TOTAL_PX
+            : LEGACY_VIEWPORT_WIDTH,
+          height: DEFAULT_VIEWPORT_HEIGHT,
+          deviceScaleFactor
+        }
+      })
+      const data = normalizeRenderedData(rendered.data)
+      return { data, size: readPngSize(data) }
+    }
+
+    let png = await takePng(scale)
+    if (png.size && png.size.width * png.size.height > MAX_PNG_PIXELS) {
+      scale = reduceScaleForActualPixels({
+        appliedScale: scale,
+        actualPixels: png.size.width * png.size.height,
+        maxPixels: MAX_PNG_PIXELS
+      })
+      png = await takePng(scale)
+      if (png.size && png.size.width * png.size.height > MAX_PNG_PIXELS) {
+        throw new Error(
+          `PNG exceeds the pixel limit of ${MAX_PNG_PIXELS} even at scale ${scale}`
+        )
+      }
+    }
+
+    if (scale !== requestedScale) {
+      warnings.push({
+        code: WarningCode.PngScaleReduced,
+        detail: { requested: requestedScale, applied: scale }
+      })
+    }
+
+    return {
+      data: png.data,
+      diagram,
+      image: png.size ?? undefined,
+      imageScale: scale,
+      warnings
+    }
+  }
+
   async close(options: RendererCloseOptions = {}): Promise<void> {
     await this.pool.close(options)
     this.started = false
@@ -143,6 +236,17 @@ export class ProgrammaticAdapter implements MermaidRendererAdapter {
       lastRestartReason: stats.lastRestartReason
     }
   }
+}
+
+/** Viewport width used before the diagram size was known (kept as a fallback). */
+const LEGACY_VIEWPORT_WIDTH = 800
+
+interface RenderedImage {
+  data: Buffer
+  diagram?: Size
+  image?: Size
+  imageScale?: number
+  warnings: Warning[]
 }
 
 class RenderTimeoutError extends Error {

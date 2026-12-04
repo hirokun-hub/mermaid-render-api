@@ -1,4 +1,5 @@
 import type { MermaidConfig, SupportedFormat } from '../config.js'
+import type { Warning } from '../utils/warnings.js'
 
 export interface PostProcessOption {
   rewrite_ids?: boolean
@@ -16,6 +17,8 @@ export interface RenderInput {
   mermaidConfig: MermaidConfig
   postProcess?: NormalizedPostProcess
   svgId?: string
+  /** "transparent" or #RRGGBB. undefined = not set by the request (transparent). */
+  backgroundColor?: string
 }
 
 export type RenderErrorType =
@@ -25,6 +28,7 @@ export type RenderErrorType =
   | 'rate_limited'
   | 'invalid_request'
   | 'service_unavailable'
+  | 'payload_too_large'
 
 export type ServiceUnavailableReason = 'pool_unavailable' | 'pool_wait_timeout'
 
@@ -41,6 +45,14 @@ export interface RenderResult {
   errorField?: string | null
   errorConstraint?: string | null
   retryReason?: ServiceUnavailableReason
+  /** Diagram size in CSS px, from the SVG viewBox. */
+  diagramWidth?: number
+  diagramHeight?: number
+  /** PNG only: pixel size read from the PNG header, and the scale actually used. */
+  imageWidth?: number
+  imageHeight?: number
+  imageScale?: number
+  warnings?: Warning[]
 }
 
 export interface RendererCloseOptions {
